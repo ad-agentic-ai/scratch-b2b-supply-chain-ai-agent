@@ -1,0 +1,31 @@
+[project]
+name = "scratch-b2b-supply-chain-ai-agent"
+version = "0.1.0"
+description = "B2B Voice-to-Order AI Agent — microservice architecture with MCP tool registry, Gemma 4 inference (local or Azure), and EDI-compliant order processing"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "azure-identity",
+    "fastapi",
+    "fastmcp",
+    "httpx",
+    "langchain",
+    "langchain-mcp-adapters",
+    "langchain-ollama",
+    "langchain-openai",
+    "langgraph",
+    "openai",
+    "psycopg[binary]",
+    "pydantic",
+    "python-multipart",
+    "sqlalchemy",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "mcp",
+    "pytest",
+    "pytest-asyncio",
+    "httpx"
+]

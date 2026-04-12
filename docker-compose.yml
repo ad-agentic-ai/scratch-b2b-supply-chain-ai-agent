@@ -1,0 +1,100 @@
+services:
+  agent-api:
+    build:
+      context: .
+      args:
+        DEV: ${DEV:-true}
+    container_name: b2b-agent-api
+    ports:
+      - "8000:8000"
+    environment:
+      # Set to 'ollama' to use local Ollama+Whisper+TTS, or 'azure' for Azure AI Managed Gemma
+      - MODEL_PROVIDER=${MODEL_PROVIDER:-ollama}
+      # Tell LangGraph where Ollama is located (use host.docker.internal to hit Mac GPU natively)
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma4}
+      # MCP Tool Registry (Streamable HTTP)
+      - MCP_TOOLS_URL=http://mcp-server:8002/mcp/
+      # Whisper STT sidecar
+      - WHISPER_BASE_URL=http://stt-server:8000/v1
+      - WHISPER_MODEL=${WHISPER_MODEL:-base.en}
+      # TTS sidecar (piper, OpenAI-compatible, fully local)
+      - TTS_BASE_URL=http://tts-server:8000/v1
+      - TTS_VOICE=${TTS_VOICE:-alloy}
+      # Azure AI credentials (only required when MODEL_PROVIDER=azure)
+      - AZURE_GEMMA_ENDPOINT=${AZURE_GEMMA_ENDPOINT:-}
+      - AZURE_GEMMA_KEY=${AZURE_GEMMA_KEY:-}
+      - AZURE_WHISPER_ENDPOINT=${AZURE_WHISPER_ENDPOINT:-}
+      - AZURE_WHISPER_KEY=${AZURE_WHISPER_KEY:-}
+      - AZURE_WHISPER_MODEL=${AZURE_WHISPER_MODEL:-whisper}
+    depends_on:
+      stt-server:
+        condition: service_started
+      tts-server:
+        condition: service_started
+      mcp-server:
+        condition: service_started
+    command: ["uvicorn", "app.server:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  db:
+    image: postgres:18-alpine
+    container_name: b2b-agent-db
+    environment:
+      POSTGRES_USER: agentadmin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-YourSecurePassword123!}
+      POSTGRES_DB: supply_chain_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentadmin -d supply_chain_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  stt-server:
+    image: fedirz/faster-whisper-server:latest-cpu
+    container_name: b2b-agent-stt-server
+    ports:
+      - "8001:8000"
+    environment:
+      - WHISPER_MODEL=${WHISPER_MODEL:-base.en}
+    volumes:
+      # HuggingFace model cache — shared across restarts so the model isn't re-downloaded
+      - hf_cache:/root/.cache/huggingface
+
+  mcp-server:
+    build:
+      context: .
+      args:
+        DEV: ${DEV:-true}
+    container_name: b2b-mcp-server
+    ports:
+      - "8002:8002"
+    environment:
+      # DB password kept in one place — override with DB_PASSWORD env var or .env file
+      - DATABASE_URL=postgresql+psycopg://agentadmin:${DB_PASSWORD:-YourSecurePassword123!}@db:5432/supply_chain_db
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["uvicorn", "app.mcp_server:app", "--host", "0.0.0.0", "--port", "8002"]
+
+  tts-server:
+    # OpenAI-compatible TTS using piper voices (CPU, fully local — no data leaves the machine)
+    # --xtts_device none forces piper-only mode: fast on CPU, skips the 2 GB xtts model download
+    image: ghcr.io/matatonic/openedai-speech
+    container_name: b2b-agent-tts
+    ports:
+      - "8003:8000"
+    environment:
+      - EXTRA_ARGS=--xtts_device none
+      - TTS_HOME=/app/voices
+    volumes:
+      # Persist downloaded piper voice models across container restarts
+      - tts_voices:/app/voices
+
+volumes:
+  pgdata:
+  hf_cache:
+  tts_voices:

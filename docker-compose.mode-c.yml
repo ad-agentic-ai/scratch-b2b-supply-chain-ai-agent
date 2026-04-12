@@ -1,0 +1,40 @@
+# docker-compose.mode-c.yml  —  Mode C: uv native with SQLite (zero Docker infrastructure)
+#
+# In Mode C the Python microservices run natively via uv and use SQLite instead of
+# PostgreSQL — no database container is needed.
+#
+# Only the lightweight sidecars (Whisper STT + Piper TTS) are started here so the
+# gateway can transcribe audio and synthesise speech without a full Postgres setup.
+#
+# Usage:
+#   Step 1 — start speech sidecars (optional, needed for voice endpoints only):
+#     docker compose -f docker-compose.yml -f docker-compose.mode-c.yml up -d
+#
+#   Step 2 — in separate terminals:
+#     uv run uvicorn app.mcp_server:app --host 0.0.0.0 --port 8002   # MCP Tool Server (SQLite)
+#     uv run uvicorn app.server:app     --host 0.0.0.0 --port 8000   # API Gateway
+
+services:
+  # ── Disabled: the Python services run natively via uv ───────────────────────
+  agent-api:
+    profiles:
+      - disabled
+
+  mcp-server:
+    profiles:
+      - disabled
+
+  # ── Disabled: SQLite replaces PostgreSQL in Mode C ──────────────────────────
+  db:
+    profiles:
+      - disabled
+
+  # ── STT sidecar — expose to localhost for the native gateway ────────────────
+  stt-server:
+    ports:
+      - "8001:8000"
+
+  # ── TTS sidecar — expose to localhost for the native gateway ────────────────
+  tts-server:
+    ports:
+      - "8003:8000"

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Root Element defining the boundary of the EDI transmission -->
+  <xs:element name="EDI_Order">
+    <xs:complexType>
+      <xs:sequence>
+        
+        <!-- Mandatory Wrapper block for items to easily map arrays into ERPs -->
+        <xs:element name="LineItems">
+          <xs:complexType>
+            <xs:sequence>
+              <!-- Unbounded Repeating Items mapped exactly to the LLM agent cart -->
+              <xs:element name="Item" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="PartNumber" type="xs:string" />
+                    <xs:element name="Quantity" type="xs:integer" />
+                    <!-- Enforced structure mapping precisely to tool evaluation limits -->
+                    <xs:element name="PricePerEA" type="xs:decimal" />
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        
+        <!-- Final scalar aggregation mapping to the bottom of the invoice block -->
+        <xs:element name="OrderTotal" type="xs:decimal" />
+        
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>
