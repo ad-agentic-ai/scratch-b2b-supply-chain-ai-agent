@@ -214,6 +214,23 @@ environment variable is set, so no extra configuration is required.
 > For Azure LLM, set `MODEL_PROVIDER=azure` and the relevant `AZURE_GEMMA_*` variables in your shell before starting Terminal 2.
 
 
+### Stopping
+
+**Mode A / Mode B** — stop and remove all containers and volumes:
+```bash
+docker compose down -v
+```
+> Omit `-v` to keep the PostgreSQL data volume (e.g. if you want to restart without re-seeding).
+
+**Mode C** — stop the native processes and (optionally) the speech sidecars:
+```bash
+# Ctrl+C in each uvicorn terminal, then:
+docker compose -f docker-compose.yml -f docker-compose.mode-c.yml down
+
+# To also delete the local SQLite database:
+rm -f supply_chain.db
+```
+
 ### Environment variables
 
 | Variable | Default | Description |
@@ -390,6 +407,41 @@ The `infra/` folder contains Bicep modules that provision the full production st
          dbPassword="<pg-password>" \
          agentImage="${ACR_LOGIN}/b2bagent-api:latest"
    ```
+
+### Undeploying from Azure
+
+**Delete everything** — removes all Azure resources in the resource group (Container Apps, PostgreSQL,
+ACR, Key Vault, Gemma endpoint, Log Analytics):
+```bash
+az group delete \
+  --name b2bagent-rg \
+  --yes --no-wait
+```
+> `--no-wait` returns immediately; deletion runs asynchronously in Azure (typically 5–10 minutes).
+
+**Selective teardown** — stop billing for the most expensive resources while keeping the RG:
+```bash
+# Stop Container Apps revisions (eliminates vCPU/memory charges; images remain in ACR)
+az containerapp revision list \
+  --name agent-api \
+  --resource-group b2bagent-rg \
+  --query "[].name" -o tsv | \
+  xargs -I {} az containerapp revision deactivate \
+    --name agent-api --resource-group b2bagent-rg --revision {}
+
+# Scale PostgreSQL to Burstable B1ms to minimise compute cost
+az postgres flexible-server update \
+  --resource-group b2bagent-rg \
+  --name "<postgres-server-name>" \
+  --sku-name Standard_B1ms
+
+# Delete the Gemma MaaS endpoint to stop token billing
+az ml online-endpoint delete \
+  --resource-group b2bagent-rg \
+  --workspace-name "<ai-hub-name>" \
+  --name "<gemma-endpoint-name>" \
+  --yes
+```
 
 ### All `main.bicep` parameters
 
